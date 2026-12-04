@@ -170,62 +170,113 @@ void IRAM_ATTR sniffer_cb(void* buf, wifi_promiscuous_pkt_type_t type) {
         if (isEapolFrame(data, len)) {
             s_eapol_cnt.fetch_add(1, std::memory_order_relaxed);
             const bool to_ds = (fc >> 8) & 0x01;
-            const uint8_t* bssid = to_ds ? (data + 4) : (data + 10);
-            upsertNetwork(bssid, nullptr, rssi, ch, true);
+       void pcap_writer_task(void* arg) {
+    File pcap_file;
+    if (SD_MMC.cardType() != CARD_NONE) {
+        if (!SD_MMC.exists("/pcap")) SD_MMC.mkdir("/pcap");
+        for (int i = 1; i <= 9999; ++i) {
+            char path[32];
+            snprintf(path, sizeof(path), "/pcap/cap_%04d.pcap", i);
+            if (!SD_MMC.exists(path)) {
+                pcap_file = SD_MMC.open(path, FILE_WRITE);
+                if (pcap_file) {
+                    PcapGlobalHdr ghdr{0xa1b2c3d4, 2, 4, 0, 0, 65535, 105};
+                    pcap_file.write(reinterpret_cast<const uint8_t*>(&ghdr), sizeof(ghdr));
+                    pcap_file.flush();
+                    snprintf(s_pcap_name, sizeof(s_pcap_name), "cap_%04d.pcap", i);
+                }
+                break;
+            }
+        }
+    } else {
+        snprintf(s_pcap_name, sizeof(s_pcap_name), "Нет SD-карты");
+    }
+
+    uint32_t last_hop_ms = millis();
+    uint32_t last_flush_ms = millis();
+    uint8_t ch = 1;
+    esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
+    s_cur_ch.store(ch);
+
+    while (s_running.load()) {
+        size_t item_size = 0;
+        void* item = xRingbufferReceive(s_rb, &item_size, pdMS_TO_TICKS(50));
+        if (item) {
+            if (pcap_file) {
+                pcap_file.write(static_cast<const uint8_t*>(item), item_size);
+                s_pcap_pkts.fetch_add(1, std::memory_order_relaxed);
+            }
+            vRingbufferReturnItem(s_rb, item);
+        }
+
+        const uint32_t now = millis();
+        if (pcap_file && (now - last_flush_ms) >= 1500) {
+            pcap_file.flush();
+            last_flush_ms = now;
+        }
+        if (!s_ch_locked.load() && (now - last_hop_ms) >= 350) {
+            ch = (ch % 13) + 1;
+            esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
+            s_cur_ch.store(ch);
+            last_hop_ms = now;
         }
     }
 
-    if (s_rb) {
-        uint8_t frame_buf[sizeof(PcapRecHdr) + kMaxSnapLen];
-        PcapRecHdr* hdr = reinterpret_cast<PcapRecHdr*>(frame_buf);
-        const uint64_t us = esp_timer_get_time();
-        hdr->ts_sec = static_cast<uint32_t>(us / 1000000ULL);
-        hdr->ts_usec = static_cast<uint32_t>(us % 1000000ULL);
-        hdr->incl_len = len;
-        hdr->orig_len = len;
-        memcpy(frame_buf + sizeof(PcapRecHdr), data, len);
-        xRingbufferSend(s_rb, frame_buf, sizeof(PcapRecHdr) + len, 0);
+    if (pcap_file) {
+        pcap_file.flush();
+        pcap_file.close();
     }
-}
-void pcap_writer_task(void* arg) {
-    // Задача записи PCAP-трафика на SD-карту и переключение каналов Wi-Fi
-    // ...
+    s_writer_task = nullptr;
+    vTaskDelete(nullptr);
 }
 
 void startSniffer() {
-    // Инициализация проскумитного режима Wi-Fi, фильтров и буфера
+    if (s_running.load()) return;
+    core::pwr::wifiMonitorActive.store(true);
+    WiFi.softAPdisconnect(true);
+    WiFi.disconnect(true, false);
+    WiFi.mode(WIFI_STA);
+    delay(50);
+
+    portENTER_CRITICAL(&s_net_mux);
+    s_net_count = 0;
+    portEXIT_CRITICAL(&s_net_mux);
+
+    s_eapol_cnt.store(0);
+    s_deauth_cnt.store(0);
+    s_pcap_pkts.store(0);
+    s_ch_locked.store(false);
+    s_cur_ch.store(1);
+
+    if (!s_rb) s_rb = xRingbufferCreate(kRingBufBytes, RINGBUF_TYPE_NOSPLIT);
+    s_running.store(true);
+
+    wifi_promiscuous_filter_t filt{};
+    filt.filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT | WIFI_PROMIS_FILTER_MASK_DATA;
+    esp_wifi_set_promiscuous_filter(&filt);
+    esp_wifi_set_promiscuous_rx_cb(&sniffer_cb);
+    esp_wifi_set_promiscuous(true);
+
+    xTaskCreatePinnedToCore(pcap_writer_task, "pcap_wr", 4096, nullptr, 2, &s_writer_task, 0);
+    LOGI(kTag, "Passive monitor started");
 }
 
 void stopSniffer() {
-    // Остановка сниффера и очистка ресурсов
+    if (!s_running.load()) return;
+    s_running.store(false);
+    esp_wifi_set_promiscuous(false);
+    esp_wifi_set_promiscuous_rx_cb(nullptr);
+
+    for (int i = 0; i < 20 && s_writer_task != nullptr; ++i) {
+        delay(25);
+    }
+    if (s_rb) {
+        vRingbufferDelete(s_rb);
+        s_rb = nullptr;
+    }
+    core::pwr::wifiMonitorActive.store(false);
+    LOGI(kTag, "Passive monitor stopped");
 }
 
-void WifiMonitorScreen::create(AppHost* host) {
-    // Создание графических элементов LVGL (верхняя панель, статус, список сетей)
-}
+} // namespace
 
-void WifiMonitorScreen::show() {
-    // Запуск экрана и таймера обновления
-}
-
-void WifiMonitorScreen::hide() {
-    // Остановка таймера и сниффера
-}
-
-void WifiMonitorScreen::lock_btn_cb(lv_event_t* e) {
-    // Обработчик кнопки фиксации канала
-}
-
-void WifiMonitorScreen::ui_timer_cb(lv_timer_t* t) {
-    // Коллбэк таймера интерфейса
-}
-
-void WifiMonitorScreen::playAlertBeep() {
-    // Воспроизведение звукового сигнала при обнаружении EAPOL
-}
-
-void WifiMonitorScreen::onUiTick() {
-    // Обновление метрик (CH, EAPOL, Deauth, PCAP) и списка сетей по RSSI
-}
-
-} // namespace ui
