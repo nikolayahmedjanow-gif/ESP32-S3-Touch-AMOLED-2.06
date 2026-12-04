@@ -9,6 +9,7 @@
 // ============================================================================
 #pragma once
 
+#include "ui/WifiMonitorScreen.hpp"
 #include "core/TaskBase.hpp"
 #include "core/Settings.hpp"
 #include "hal/Hal.hpp"
