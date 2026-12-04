@@ -143,6 +143,12 @@ void NetTask::run() {
                 onSettingsChanged(e.settings.mask);
             }
         }
+        if (core::pwr::wifiMonitorActive.load()) {
+            ap_active_ = false;
+            last_attempt_ms_ = 0;
+            vTaskDelay(pdMS_TO_TICKS(500));
+            continue;
+        }
 
         const uint32_t now = millis();
         const bool haveSsid = core::Settings::instance().d().wifiSsid[0] != '\0';
@@ -193,8 +199,14 @@ void NetTask::run() {
         if (want_ps != modem_sleep_) {
             modem_sleep_ = want_ps;
             WiFi.setSleep(modem_sleep_);
-            LOGI(kTag, "Wi-Fi modem sleep %s", modem_sleep_ ? "on (idle)" : "off");
+            LOGI(kTag, "Wi-Fi modem sleep %s", modem_sleep_ ? "on (idle)" : "off");       
+            const bool want_ps = !core::pwr::uiAwake.load() &&
+             !ap_active_ &&
+             !core::pwr::wifiMonitorActive.load() &&
+             (millis() - core::pwr::lastWebMs.load()) > cfg::kWebIdleMs;
+            
         }
+
 
         vTaskDelay(pdMS_TO_TICKS(2000));
     }
