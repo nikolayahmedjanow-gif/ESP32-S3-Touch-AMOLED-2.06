@@ -299,7 +299,6 @@ void stopSniffer() {
 
 } // namespace
 void WifiMonitorScreen::create(AppHost* host) {
-   void WifiMonitorScreen::create(AppHost* host) {
     App::create(host);
     lv_obj_set_style_bg_color(root_, lv_color_hex(0x0B0F14), 0);
     lv_obj_set_style_pad_all(root_, 12, 0);
