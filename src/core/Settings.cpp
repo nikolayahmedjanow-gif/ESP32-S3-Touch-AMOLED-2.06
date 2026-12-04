@@ -14,6 +14,7 @@ namespace {
 
     const TzPreset kTzPresets[] = {
         {"UTC",        "UTC0"},
+        {"Ашхабад",  "UTC-5"},
         {"Киев",       "EET-2EEST,M3.5.0/3,M10.5.0/4"},
         {"Москва",     "MSK-3"},
         {"Берлин",     "CET-1CEST,M3.5.0,M10.5.0/3"},
