@@ -175,10 +175,18 @@ void IRAM_ATTR sniffer_cb(void* buf, wifi_promiscuous_pkt_type_t type) {
         }
     }
 
-    if (s_rb) {
-        // Запись PCAP-фрейма в кольцевой буфер...
-        // (полный код функции доступен в исходных материалах)
+        if (s_rb) {
+        uint8_t frame_buf[sizeof(PcapRecHdr) + kMaxSnapLen];
+        auto* hdr = reinterpret_cast<PcapRecHdr*>(frame_buf);
+        const uint64_t us = esp_timer_get_time();
+        hdr->ts_sec = static_cast<uint32_t>(us / 1000000ULL);
+        hdr->ts_usec = static_cast<uint32_t>(us % 1000000ULL);
+        hdr->incl_len = len;
+        hdr->orig_len = len;
+        memcpy(frame_buf + sizeof(PcapRecHdr), data, len);
+        xRingbufferSend(s_rb, frame_buf, sizeof(PcapRecHdr) + len, 0);
     }
+
 }
  
        void pcap_writer_task(void* arg) {
