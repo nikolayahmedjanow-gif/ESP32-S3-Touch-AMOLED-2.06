@@ -20,7 +20,6 @@
 #include "ui/FitnessScreen.hpp"
 #include "ui/StopwatchScreen.hpp"
 #include "ui/ChatScreen.hpp"
-ui::WifiMonitorScreen wifi_mon_{hal_};
 #include "ui/MusicScreen.hpp"
 #include "ui/SnakeScreen.hpp"
 #include "ui/Game2048Screen.hpp"
@@ -63,6 +62,7 @@ private:
     ui::FitnessScreen fitness_;
     ui::StopwatchScreen stopwatch_;
     ui::ChatScreen chat_;
+    ui::WifiMonitorScreen wifi_mon_{hal_};
     ui::MusicScreen music_{hal_};
     ui::SnakeScreen snake_;
     ui::Game2048Screen game2048_;
