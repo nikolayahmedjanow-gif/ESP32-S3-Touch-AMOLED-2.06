@@ -299,8 +299,179 @@ void stopSniffer() {
 
 } // namespace
 void WifiMonitorScreen::create(AppHost* host) {
+   void WifiMonitorScreen::create(AppHost* host) {
     App::create(host);
-    // Инициализация элементов интерфейса экрана мониторинга Wi-Fi (top_bar_, stat_box, net_list_ и др.)
-    // (полный код создания интерфейса LVGL доступен в исходных материалах)
+    lv_obj_set_style_bg_color(root_, lv_color_hex(0x0B0F14), 0);
+    lv_obj_set_style_pad_all(root_, 12, 0);
+
+    top_bar_ = lv_obj_create(root_);
+    lv_obj_set_size(top_bar_, 386, 54);
+    lv_obj_align(top_bar_, LV_ALIGN_TOP_MID, 0, 8);
+    lv_obj_set_style_bg_color(top_bar_, lv_color_hex(0x161E29), 0);
+    lv_obj_set_style_border_width(top_bar_, 0, 0);
+    lv_obj_set_style_radius(top_bar_, 12, 0);
+    lv_obj_clear_flag(top_bar_, LV_OBJ_FLAG_SCROLLABLE);
+
+    lbl_ch_ = lv_label_create(top_bar_);
+    lv_obj_set_style_text_font(lbl_ch_, &ui_font_ru_20, 0);
+    lv_obj_set_style_text_color(lbl_ch_, lv_color_hex(0x00E676), 0);
+    lv_label_set_text(lbl_ch_, "CH: 1 (SCAN)");
+    lv_obj_align(lbl_ch_, LV_ALIGN_LEFT_MID, 4, 0);
+    btn_lock_ = lv_btn_create(top_bar_);
+    lv_obj_set_size(btn_lock_, 126, 38);
+    lv_obj_align(btn_lock_, LV_ALIGN_RIGHT_MID, -2, 0);
+    lv_obj_set_style_bg_color(btn_lock_, lv_color_hex(0x263238), 0);
+    lv_obj_add_event_cb(btn_lock_, lock_btn_cb, LV_EVENT_CLICKED, this);
+
+    lbl_lock_ = lv_label_create(btn_lock_);
+    lv_obj_set_style_text_font(lbl_lock_, &ui_font_ru_16, 0);
+    lv_label_set_text(lbl_lock_, "Lock CH");
+    lv_obj_center(lbl_lock_);
+
+    lv_obj_t* stat_box = lv_obj_create(root_);
+    lv_obj_set_size(stat_box, 386, 68);
+    lv_obj_align(stat_box, LV_ALIGN_TOP_MID, 0, 70);
+    lv_obj_set_style_bg_color(stat_box, lv_color_hex(0x131922), 0);
+    lv_obj_set_style_border_width(stat_box, 0, 0);
+    lv_obj_set_style_radius(stat_box, 12, 0);
+    lv_obj_clear_flag(stat_box, LV_OBJ_FLAG_SCROLLABLE);
+
+    lbl_eapol_ = lv_label_create(stat_box);
+    lv_obj_set_style_text_font(lbl_eapol_, &ui_font_ru_20, 0);
+    lv_obj_set_style_text_color(lbl_eapol_, lv_color_hex(0xFFD54F), 0);
+    lv_label_set_text(lbl_eapol_, "EAPOL: 0");
+    lv_obj_align(lbl_eapol_, LV_ALIGN_TOP_LEFT, 4, -4);
+
+    lbl_deauth_ = lv_label_create(stat_box);
+    lv_obj_set_style_text_font(lbl_deauth_, &ui_font_ru_20, 0);
+    lv_obj_set_style_text_color(lbl_deauth_, lv_color_hex(0xFF5252), 0);
+    lv_label_set_text(lbl_deauth_, "Deauth: 0");
+    lv_obj_align(lbl_deauth_, LV_ALIGN_TOP_RIGHT, -4, -4);
+
+    lbl_pcap_ = lv_label_create(stat_box);
+    lv_obj_set_style_text_font(lbl_pcap_, &ui_font_ru_16, 0);
+    lv_obj_set_style_text_color(lbl_pcap_, lv_color_hex(0x90A4AE), 0);
+    lv_label_set_text(lbl_pcap_, "PCAP: ожидание...");
+    lv_obj_align(lbl_pcap_, LV_ALIGN_BOTTOM_LEFT, 4, 4);
+
+    net_list_ = lv_obj_create(root_);
+    lv_obj_set_size(net_list_, 386, 336);
+    lv_obj_align(net_list_, LV_ALIGN_TOP_MID, 0, 146);
+    lv_obj_set_style_bg_color(net_list_, lv_color_hex(0x0E131A), 0);
+    lv_obj_set_style_border_width(net_list_, 0, 0);
+    lv_obj_set_style_radius(net_list_, 12, 0);
+    lv_obj_set_flex_flow(net_list_, LV_FLEX_FLOW_COLUMN);
+    lv_obj_set_style_pad_row(net_list_, 6, 0);
+}
+void WifiMonitorScreen::show() {
+    App::show();
+    last_eapol_alert_ = 0;
+    flash_ticks_ = 0;
+    startSniffer();
+    if (!ui_timer_) {
+        ui_timer_ = lv_timer_create(ui_timer_cb, 400, this);
+    }
 }
 
+void WifiMonitorScreen::hide() {
+    if (ui_timer_) {
+        lv_timer_del(ui_timer_);
+        ui_timer_ = nullptr;
+    }
+    stopSniffer();
+    App::hide();
+}
+
+void WifiMonitorScreen::lock_btn_cb(lv_event_t* e) {
+    auto* self = static_cast<WifiMonitorScreen*>(lv_event_get_user_data(e));
+    if (!self) return;
+    const bool locked = !s_ch_locked.load();
+    s_ch_locked.store(locked);
+    lv_label_set_text(self->lbl_lock_, locked ? "Unlock CH" : "Lock CH");
+    lv_obj_set_style_bg_color(self->btn_lock_,
+        lv_color_hex(locked ? 0xD84315 : 0x263238), 0);
+}
+
+void WifiMonitorScreen::ui_timer_cb(lv_timer_t* t) {
+    auto* self = static_cast<WifiMonitorScreen*>(lv_timer_get_user_data(t));
+    if (self) self->onUiTick();
+}
+
+void WifiMonitorScreen::playAlertBeep() {
+    int16_t pcm[800];
+    for (size_t i = 0; i < 800; ++i) {
+        pcm[i] = static_cast<int16_t>(11000.0f * sinf(2.0f * 3.1415926f * 1350.0f * i / 16000.0f));
+    }
+    hal_.audio.playPcm(pcm, 800);
+    hal_.audio.paEnable(false);
+}
+
+void WifiMonitorScreen::onUiTick() {
+    const uint8_t ch = s_cur_ch.load();
+    const bool locked = s_ch_locked.load();
+    const uint32_t eapol = s_eapol_cnt.load();
+    const uint32_t deauth = s_deauth_cnt.load();
+    const uint32_t pkts = s_pcap_pkts.load();
+
+    if (eapol > last_eapol_alert_) {
+        last_eapol_alert_ = eapol;
+        flash_ticks_ = 3;
+        playAlertBeep();
+    }
+    if (flash_ticks_ > 0) {
+        --flash_ticks_;
+        lv_obj_set_style_bg_color(root_,
+            lv_color_hex((flash_ticks_ % 2) ? 0x2E7D32 : 0x0B0F14), 0);
+    }
+
+    char buf[64];
+    snprintf(buf, sizeof(buf), "CH: %u %s", ch, locked ? "[LOCK]" : "[SCAN]");
+    lv_label_set_text(lbl_ch_, buf);
+
+    snprintf(buf, sizeof(buf), "EAPOL: %lu", static_cast<unsigned long>(eapol));
+    lv_label_set_text(lbl_eapol_, buf);
+
+    snprintf(buf, sizeof(buf), "Deauth: %lu", static_cast<unsigned long>(deauth));
+    lv_label_set_text(lbl_deauth_, buf);
+
+    snprintf(buf, sizeof(buf), "SD: %s (%lu pkts)", s_pcap_name, static_cast<unsigned long>(pkts));
+    lv_label_set_text(lbl_pcap_, buf);
+
+    NetEntry copy[kMaxNetworks];
+    size_t count = 0;
+    portENTER_CRITICAL(&s_net_mux);
+    count = s_net_count;
+    memcpy(copy, s_nets, count * sizeof(NetEntry));
+    portEXIT_CRITICAL(&s_net_mux);
+
+    for (size_t i = 0; i < count; ++i) {
+        for (size_t j = i + 1; j < count; ++j) {
+            if (copy[j].rssi > copy[i].rssi) {
+                NetEntry tmp = copy[i];
+                copy[i] = copy[j];
+                copy[j] = tmp;
+            }
+        }
+    }
+
+    lv_obj_clean(net_list_);
+    const size_t show_n = count > 10 ? 10 : count;
+    for (size_t i = 0; i < show_n; ++i) {
+        lv_obj_t* row = lv_obj_create(net_list_);
+        lv_obj_set_size(row, 360, 42);
+        lv_obj_set_style_bg_color(row, lv_color_hex(copy[i].has_eapol ? 0x1B3B2B : 0x161E29), 0);
+        lv_obj_set_style_border_width(row, 0, 0);
+        lv_obj_set_style_radius(row, 8, 0);
+        lv_obj_clear_flag(row, LV_OBJ_FLAG_SCROLLABLE);
+
+        lv_obj_t* lbl = lv_label_create(row);
+        lv_obj_set_style_text_font(lbl, &ui_font_ru_16, 0);
+        lv_obj_set_style_text_color(lbl, lv_color_hex(copy[i].has_eapol ? 0x69F0AE : 0xECEFF1), 0);
+        const char* name = copy[i].ssid[0] ? copy[i].ssid : "<hidden>";
+        snprintf(buf, sizeof(buf), "%s [CH%u] %ddBm", name, copy[i].channel, copy[i].rssi);
+        lv_label_set_text(lbl, buf);
+        lv_obj_align(lbl, LV_ALIGN_LEFT_MID, 2, 0);
+    }
+}
+
+} // namespace ui
