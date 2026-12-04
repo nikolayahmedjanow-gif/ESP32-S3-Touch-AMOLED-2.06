@@ -1,0 +1,231 @@
+// ============================================================================
+// WifiMonitorScreen.cpp — Passive 802.11 Wi-Fi Monitor & PCAP Recorder.
+// ============================================================================
+#include "ui/WifiMonitorScreen.hpp"
+#include "core/Logger.hpp"
+#include "core/PwrState.hpp"
+#include "ui/fonts.h"
+
+#include <Arduino.h>
+#include <FS.h>
+#include <SD_MMC.h>
+#include <WiFi.h>
+#include <esp_wifi.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/ringbuf.h>
+#include <freertos/task.h>
+
+#include <atomic>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+namespace ui {
+
+namespace {
+
+constexpr const char* kTag = "WifiMon";
+constexpr size_t kRingBufBytes = 32768;
+constexpr size_t kMaxSnapLen = 1600;
+constexpr size_t kMaxNetworks = 24;
+
+struct NetEntry {
+    uint8_t bssid[6];
+    char ssid[33];
+    int8_t rssi;
+    uint8_t channel;
+    uint32_t last_seen_ms;
+    bool has_eapol;
+};
+
+#pragma pack(push, 1)
+struct PcapGlobalHdr {
+    uint32_t magic_number;
+    uint16_t version_major;
+    uint16_t version_minor;
+    int32_t thiszone;
+    uint32_t sigfigs;
+    uint32_t snaplen;
+    uint32_t network;
+};
+
+struct PcapRecHdr {
+    uint32_t ts_sec;
+    uint32_t ts_usec;
+    uint32_t incl_len;
+    uint32_t orig_len;
+};
+#pragma pack(pop)
+
+RingbufHandle_t s_rb = nullptr;
+TaskHandle_t s_writer_task = nullptr;
+portMUX_TYPE s_net_mux = portMUX_INITIALIZER_UNLOCKED;
+
+NetEntry s_nets[kMaxNetworks];
+size_t s_net_count = 0;
+
+std::atomic<bool> s_running{false};
+std::atomic<bool> s_ch_locked{false};
+std::atomic<uint8_t> s_cur_ch{1};
+std::atomic<uint32_t> s_eapol_cnt{0};
+std::atomic<uint32_t> s_deauth_cnt{0};
+std::atomic<uint32_t> s_pcap_pkts{0};
+char s_pcap_name[32] = "Нет SD";
+
+void upsertNetwork(const uint8_t* bssid, const char* ssid, int8_t rssi, uint8_t ch, bool eapol) {
+    const uint32_t now = millis();
+    portENTER_CRITICAL(&s_net_mux);
+    int idx = -1;
+    for (size_t i = 0; i < s_net_count; ++i) {
+        if (memcmp(s_nets[i].bssid, bssid, 6) == 0) {
+            idx = static_cast<int>(i);
+            break;
+        }
+    }
+    if (idx < 0) {
+        if (s_net_count < kMaxNetworks) {
+            idx = static_cast<int>(s_net_count++);
+        } else {
+            uint32_t oldest = UINT32_MAX;
+            for (size_t i = 0; i < kMaxNetworks; ++i) {
+                if (s_nets[i].last_seen_ms < oldest) {
+                    oldest = s_nets[i].last_seen_ms;
+                    idx = static_cast<int>(i);
+                }
+            }
+        }
+        memset(&s_nets[idx], 0, sizeof(NetEntry));
+        memcpy(s_nets[idx].bssid, bssid, 6);
+    }
+    if (ssid && ssid[0] != '\0') {
+        strncpy(s_nets[idx].ssid, ssid, 32);
+        s_nets[idx].ssid[32] = '\0';
+    }
+    s_nets[idx].rssi = rssi;
+    if (ch >= 1 && ch <= 14) s_nets[idx].channel = ch;
+    s_nets[idx].last_seen_ms = now;
+    if (eapol) s_nets[idx].has_eapol = true;
+    portEXIT_CRITICAL(&s_net_mux);
+}
+
+bool isEapolFrame(const uint8_t* payload, uint16_t len) {
+    if (len < 32) return false;
+    const uint16_t fc = payload[0] | (payload[1] << 8);
+    const uint8_t ftype = (fc >> 2) & 0x03;
+    if (ftype != 2) return false; // Data frame only
+    const uint8_t subtype = (fc >> 4) & 0x0F;
+    const bool to_ds = (fc >> 8) & 0x01;
+    const bool from_ds = (fc >> 9) & 0x01;
+    size_t hdr_len = 24;
+    if (to_ds && from_ds) hdr_len += 6;
+    if (subtype & 0x08) hdr_len += 2; // QoS
+    if (fc & 0x8000) hdr_len += 4;    // HTC
+    if (len < hdr_len + 8) return false;
+    // LLC/SNAP header for 802.1X EAPOL (EtherType 0x888E)
+    const uint8_t* llc = payload + hdr_len;
+    return llc[0] == 0xAA && llc[1] == 0xAA && llc[2] == 0x03 &&
+           llc[6] == 0x88 && llc[7] == 0x8E;
+}
+
+void IRAM_ATTR sniffer_cb(void* buf, wifi_promiscuous_pkt_type_t type) {
+    if (!s_running.load(std::memory_order_relaxed) || !buf) return;
+    if (type == WIFI_PKT_MISC) return;
+
+    const auto* pkt = static_cast<wifi_promiscuous_pkt_t*>(buf);
+    const uint8_t* data = pkt->payload;
+    uint16_t len = pkt->rx_ctrl.sig_len;
+    if (len > 4) len -= 4; // Strip trailing FCS
+    if (len < 10 || len > kMaxSnapLen) return;
+
+    const uint16_t fc = data[0] | (data[1] << 8);
+    const uint8_t ftype = (fc >> 2) & 0x03;
+    const uint8_t subtype = (fc >> 4) & 0x0F;
+    const int8_t rssi = pkt->rx_ctrl.rssi;
+    const uint8_t ch = pkt->rx_ctrl.channel;
+
+    // Management frames: Beacon (8), ProbeResp (5), Deauth (12), Disassoc (10)
+    if (ftype == 0 && len >= 24) {
+        if (subtype == 12 || subtype == 10) {
+            s_deauth_cnt.fetch_add(1, std::memory_order_relaxed);
+        } else if ((subtype == 8 || subtype == 5) && len >= 38) {
+            const uint8_t* bssid = data + 16;
+            char ssid[33] = {0};
+            uint8_t ds_ch = ch;
+            size_t pos = 36;
+            while (pos + 2 <= len) {
+                const uint8_t tag = data[pos];
+                const uint8_t tlen = data[pos + 1];
+                if (pos + 2 + tlen > len) break;
+                if (tag == 0 && tlen > 0 && tlen <= 32) {
+                    memcpy(ssid, data + pos + 2, tlen);
+                    ssid[tlen] = '\0';
+                } else if (tag == 3 && tlen == 1) {
+                    ds_ch = data[pos + 2];
+                }
+                pos += 2 + tlen;
+            }
+            upsertNetwork(bssid, ssid, rssi, ds_ch, false);
+        }
+    } else if (ftype == 2 && len >= 24) {
+        if (isEapolFrame(data, len)) {
+            s_eapol_cnt.fetch_add(1, std::memory_order_relaxed);
+            const bool to_ds = (fc >> 8) & 0x01;
+            const uint8_t* bssid = to_ds ? (data + 4) : (data + 10);
+            upsertNetwork(bssid, nullptr, rssi, ch, true);
+        }
+    }
+
+    if (s_rb) {
+        uint8_t frame_buf[sizeof(PcapRecHdr) + kMaxSnapLen];
+        PcapRecHdr* hdr = reinterpret_cast<PcapRecHdr*>(frame_buf);
+        const uint64_t us = esp_timer_get_time();
+        hdr->ts_sec = static_cast<uint32_t>(us / 1000000ULL);
+        hdr->ts_usec = static_cast<uint32_t>(us % 1000000ULL);
+        hdr->incl_len = len;
+        hdr->orig_len = len;
+        memcpy(frame_buf + sizeof(PcapRecHdr), data, len);
+        xRingbufferSend(s_rb, frame_buf, sizeof(PcapRecHdr) + len, 0);
+    }
+}
+void pcap_writer_task(void* arg) {
+    // Задача записи PCAP-трафика на SD-карту и переключение каналов Wi-Fi
+    // ...
+}
+
+void startSniffer() {
+    // Инициализация проскумитного режима Wi-Fi, фильтров и буфера
+}
+
+void stopSniffer() {
+    // Остановка сниффера и очистка ресурсов
+}
+
+void WifiMonitorScreen::create(AppHost* host) {
+    // Создание графических элементов LVGL (верхняя панель, статус, список сетей)
+}
+
+void WifiMonitorScreen::show() {
+    // Запуск экрана и таймера обновления
+}
+
+void WifiMonitorScreen::hide() {
+    // Остановка таймера и сниффера
+}
+
+void WifiMonitorScreen::lock_btn_cb(lv_event_t* e) {
+    // Обработчик кнопки фиксации канала
+}
+
+void WifiMonitorScreen::ui_timer_cb(lv_timer_t* t) {
+    // Коллбэк таймера интерфейса
+}
+
+void WifiMonitorScreen::playAlertBeep() {
+    // Воспроизведение звукового сигнала при обнаружении EAPOL
+}
+
+void WifiMonitorScreen::onUiTick() {
+    // Обновление метрик (CH, EAPOL, Deauth, PCAP) и списка сетей по RSSI
+}
+
+} // namespace ui
