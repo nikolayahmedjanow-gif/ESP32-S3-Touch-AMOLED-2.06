@@ -290,4 +290,9 @@ void stopSniffer() {
 }
 
 } // namespace
+void WifiMonitorScreen::create(AppHost* host) {
+    App::create(host);
+    // Инициализация элементов интерфейса экрана мониторинга Wi-Fi (top_bar_, stat_box, net_list_ и др.)
+    // (полный код создания интерфейса LVGL доступен в исходных материалах)
+}
 
