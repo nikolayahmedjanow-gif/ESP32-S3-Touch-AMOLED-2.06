@@ -4,7 +4,6 @@
 #include "ui/WifiMonitorScreen.hpp"
 #include "core/Logger.hpp"
 #include "core/PwrState.hpp"
-#include "ui/fonts.h"
 
 #include <Arduino.h>
 #include <FS.h>
