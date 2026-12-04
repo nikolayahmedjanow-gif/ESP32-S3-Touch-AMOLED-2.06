@@ -119,6 +119,7 @@ bool UiTask::createApps() {
     ok &= host_.add(&fitness_);
     ok &= host_.add(&stopwatch_);
     ok &= host_.add(&chat_);
+    ok &= host_.add(&wifi_mon_);
     ok &= host_.add(&music_);
     ok &= host_.add(&snake_);
     ok &= host_.add(&game2048_);
