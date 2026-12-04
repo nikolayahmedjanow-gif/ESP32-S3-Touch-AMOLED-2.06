@@ -40,20 +40,28 @@ jobs:
         run: |
           BUILD_DIR=$(find .pio/build -mindepth 1 -maxdepth 1 -type d | head -n 1)
           ESPTOOL_PY=$(find ~/.platformio/packages -name "esptool.py" | head -n 1)
-          echo "Build dir: $BUILD_DIR"
-          echo "Esptool: $ESPTOOL_PY"
           python3 "$ESPTOOL_PY" --chip esp32s3 merge_bin \
             -o firmware_merged.bin \
-            --flash_mode qio \
-            --flash_freq 80m \
+            --flash_mode keep \
+            --flash_freq keep \
             --flash_size 32MB \
             0x0000 "$BUILD_DIR/bootloader.bin" \
             0x8000 "$BUILD_DIR/partitions.bin" \
             0x10000 "$BUILD_DIR/firmware.bin"
+          cp "$BUILD_DIR/bootloader.bin" ./bootloader.bin
+          cp "$BUILD_DIR/partitions.bin" ./partitions.bin
           cp "$BUILD_DIR/firmware.bin" ./firmware_app_only.bin
 
       - name: Upload firmware artifacts
         uses: actions/upload-artifact@v4
+        with:
+          name: waveshare-206-firmware
+          path: |
+            firmware_merged.bin
+            bootloader.bin
+            partitions.bin
+            firmware_app_only.bin
+
         with:
           name: waveshare-206-firmware
           path: |
