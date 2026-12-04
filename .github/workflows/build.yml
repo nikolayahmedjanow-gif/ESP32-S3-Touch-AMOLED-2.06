@@ -61,9 +61,3 @@ jobs:
             bootloader.bin
             partitions.bin
             firmware_app_only.bin
-
-        with:
-          name: waveshare-206-firmware
-          path: |
-            firmware_merged.bin
-            firmware_app_only.bin
