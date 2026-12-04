@@ -20,6 +20,7 @@
 #include "ui/FitnessScreen.hpp"
 #include "ui/StopwatchScreen.hpp"
 #include "ui/ChatScreen.hpp"
+ui::WifiMonitorScreen wifi_mon_{hal_};
 #include "ui/MusicScreen.hpp"
 #include "ui/SnakeScreen.hpp"
 #include "ui/Game2048Screen.hpp"
