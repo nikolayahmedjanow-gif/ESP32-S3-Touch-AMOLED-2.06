@@ -1,0 +1,59 @@
+name: Build Firmware (PlatformIO)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Cache PlatformIO packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/pip
+            ~/.platformio/.cache
+            ~/.platformio/packages
+            ~/.platformio/platforms
+          key: ${{ runner.os }}-pio-${{ hashFiles('platformio.ini') }}
+          restore-keys: |
+            ${{ runner.os }}-pio-
+
+      - name: Install PlatformIO
+        run: pip install --upgrade platformio
+
+      - name: Build project
+        run: pio run
+
+      - name: Merge binaries into single flash image
+        run: |
+          BUILD_DIR=$(find .pio/build -mindepth 1 -maxdepth 1 -type d | head -n 1)
+          echo "Build dir: $BUILD_DIR"
+          python3 -m esptool --chip esp32s3 merge_bin \
+            -o firmware_merged.bin \
+            --flash_mode qio \
+            --flash_freq 80m \
+            --flash_size 32MB \
+            0x0000 "$BUILD_DIR/bootloader.bin" \
+            0x8000 "$BUILD_DIR/partitions.bin" \
+            0x10000 "$BUILD_DIR/firmware.bin"
+          cp "$BUILD_DIR/firmware.bin" ./firmware_app_only.bin
+
+      - name: Upload firmware artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: waveshare-206-firmware
+          path: |
+            firmware_merged.bin
+            firmware_app_only.bin
