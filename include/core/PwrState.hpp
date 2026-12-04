@@ -6,6 +6,7 @@
 #pragma once
 
 #include <atomic>
+inline std::atomic<bool> wifiMonitorActive{false};
 #include <stdint.h>
 
 namespace core::pwr {
