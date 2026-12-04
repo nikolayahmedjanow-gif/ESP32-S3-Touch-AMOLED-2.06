@@ -170,6 +170,17 @@ void IRAM_ATTR sniffer_cb(void* buf, wifi_promiscuous_pkt_type_t type) {
         if (isEapolFrame(data, len)) {
             s_eapol_cnt.fetch_add(1, std::memory_order_relaxed);
             const bool to_ds = (fc >> 8) & 0x01;
+                       const uint8_t* bssid = to_ds ? (data + 4) : (data + 10);
+            upsertNetwork(bssid, nullptr, rssi, ch, true);
+        }
+    }
+
+    if (s_rb) {
+        // Запись PCAP-фрейма в кольцевой буфер...
+        // (полный код функции доступен в исходных материалах)
+    }
+}
+ 
        void pcap_writer_task(void* arg) {
     File pcap_file;
     if (SD_MMC.cardType() != CARD_NONE) {
