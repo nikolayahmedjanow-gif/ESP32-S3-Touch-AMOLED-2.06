@@ -193,19 +193,16 @@ void NetTask::run() {
         // screen is off AND no HTTP request for a while -> let the radio doze
         // (inbound connections still work, just with DTIM latency).  Any web
         // request or screen wake switches the radio back to active.
-        const bool want_ps = !core::pwr::uiAwake.load() &&
+              const bool want_ps = !core::pwr::uiAwake.load() &&
                              !ap_active_ &&
+                             !core::pwr::wifiMonitorActive.load() &&
                              (millis() - core::pwr::lastWebMs.load()) > cfg::kWebIdleMs;
         if (want_ps != modem_sleep_) {
             modem_sleep_ = want_ps;
             WiFi.setSleep(modem_sleep_);
-            LOGI(kTag, "Wi-Fi modem sleep %s", modem_sleep_ ? "on (idle)" : "off");       
-            const bool want_ps = !core::pwr::uiAwake.load() &&
-             !ap_active_ &&
-             !core::pwr::wifiMonitorActive.load() &&
-             (millis() - core::pwr::lastWebMs.load()) > cfg::kWebIdleMs;
-            
+            LOGI(kTag, "Wi-Fi modem sleep %s", modem_sleep_ ? "on (idle)" : "off");
         }
+
 
 
         vTaskDelay(pdMS_TO_TICKS(2000));
