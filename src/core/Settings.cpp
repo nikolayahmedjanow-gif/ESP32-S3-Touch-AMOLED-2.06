@@ -5,7 +5,6 @@
 #include "core/Logger.hpp"
 #include <Arduino.h>
 #include <Preferences.h>
-#include <SD_MMC.h>
 
 namespace core {
 
