@@ -70,22 +70,6 @@ void Settings::load() {
     getString("ai_model",   data_.aiModel,  sizeof(data_.aiModel));
 
     prefs.end();
-      if (SD_MMC.cardType() != CARD_NONE && SD_MMC.exists("/wifi.txt")) {
-    File f = SD_MMC.open("/wifi.txt", FILE_READ);
-    if (f) {
-      String ssid = f.readStringUntil('\n');
-      String pass = f.readStringUntil('\n');
-      f.close();
-      ssid.trim();
-      pass.trim();
-      if (ssid.length() > 0) {
-        strlcpy(data_.wifiSsid, ssid.c_str(), sizeof(data_.wifiSsid));
-        strlcpy(data_.wifiPass, pass.c_str(), sizeof(data_.wifiPass));
-        save();
-        LOGI(kTag, "Wi-Fi loaded from /wifi.txt");
-      }
-    }
-  }
 
     LOGI(kTag, "loaded: ssid=\"%s\" brightness=%u tz=%s backend=%u",
          data_.wifiSsid, data_.brightness, tzPosix(data_.tzIndex), data_.aiBackend);
