@@ -79,8 +79,8 @@ namespace {
     // Floating rounded keyboard card, inset from the rounded screen edges so
     // no key is clipped by the corner cut-outs.
     void styleKeyboardCard(lv_obj_t* kb) {
-        lv_obj_set_size(kb, cfg::kLcdWidth - 40, 196);
-        lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, -8);
+        lv_obj_set_size(kb, cfg::kLcdWidth - 40, 170);
+        lv_obj_align(kb, LV_ALIGN_BOTTOM_MID, 0, -64);
         lv_obj_set_style_bg_color(kb, lv_color_hex(0x1B242E), 0);
         lv_obj_set_style_radius(kb, 20, 0);
         lv_obj_set_style_border_color(kb, lv_color_hex(0x2E3B49), 0);
@@ -179,15 +179,18 @@ void SettingsScreen::ta_focused_cb(lv_event_t* e) {
 }
 
 void SettingsScreen::kb_done_cb(lv_event_t* e) {
-    // Close = destroy: the keyboard costs 2-3 KB of the shared LVGL pool and
-    // is only needed while typing.  async delete — the event comes from the
-    // keyboard object itself.
-    auto* self = static_cast<SettingsScreen*>(lv_event_get_user_data(e));
-    if (self && self->kb_) {
-        lv_obj_delete_async(self->kb_);
-        self->kb_ = nullptr;
-    }
+  auto* self = static_cast<SettingsScreen*>(lv_event_get_user_data(e));
+  if (!self) return;
+  if (lv_event_get_code(e) == LV_EVENT_READY) {
+    self->saveCurrent();
+    return;
+  }
+  if (self->kb_) {
+    lv_obj_delete_async(self->kb_);
+    self->kb_ = nullptr;
+  }
 }
+
 
 void SettingsScreen::bar_back_cb(lv_event_t* e) {
     auto* self = static_cast<SettingsScreen*>(lv_event_get_user_data(e));
@@ -681,7 +684,7 @@ void SettingsScreen::buildWifiPage() {
     ssid_ta_ = makeTextarea(p, this, core::Settings::instance().d().wifiSsid, false, 248);
 
     makeLabel(p, "Пароль", 306);
-    pass_ta_ = makeTextarea(p, this, core::Settings::instance().d().wifiPass, true, 328);
+    pass_ta_ = makeTextarea(p, this, core::Settings::instance().d().wifiPass, false, 328);
 }
 
 void SettingsScreen::buildDisplayPage() {
