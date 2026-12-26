@@ -468,14 +468,11 @@ void AiTask::pumpTtsPlayback() {
 
 void AiTask::startVoice() {
     if (recording_ || speaking_) return;
-    const auto& s = core::Settings::instance().d();
-     if (s.aiToken[0] == '\0' || strcmp(s.aiToken, "test-token") == 0) {
-    if (!provisionOta()) return;
-  }
-  if (!ensureXiaozhiConnected()) {
-    if (!provisionOta()) return;
-    if (!ensureXiaozhiConnected()) return;
-  }
+     ws_.disconnect();
+  vTaskDelay(pdMS_TO_TICKS(50));
+  if (!provisionOta()) return;
+  if (!ensureXiaozhiConnected()) return;
+
 
     if (!hal_.audio.healthy()) {
         publishText(true, "Аудио недоступно — используйте текст");
@@ -549,14 +546,10 @@ void AiTask::startVoice() {
 // ---- Text backends ----------------------------------------------------------
 
 bool AiTask::queryXiaozhi(const char* text) {
-    const auto& s = core::Settings::instance().d();
-      if (s.aiToken[0] == '\0' || strcmp(s.aiToken, "test-token") == 0) {
-    if (!provisionOta()) return false;
-  }
-  if (!ensureXiaozhiConnected()) {
-    if (!provisionOta()) return false;
-    if (!ensureXiaozhiConnected()) return false;
-  }
+    ws_.disconnect();
+  vTaskDelay(pdMS_TO_TICKS(50));
+  if (!provisionOta()) return false;
+  if (!ensureXiaozhiConnected()) return false;
 
 
     // The music player may have re-clocked I2S for a WAV file — pin 24 kHz.
