@@ -96,7 +96,7 @@ void AiTask::wsEvent(WStype_t type, uint8_t* payload, size_t len) {
             helloDone_ = false;
             // Official hello handshake (docs/websocket.md §1.3)
             ws_.sendTXT(
-                "{\"type\":\"hello\",\"version\":1,\"features\":{\"mcp\":false},"
+                "{\"type\":\"hello\",\"version\":2,\"features\":{\"mcp\":false},"
                 "\"transport\":\"websocket\",\"audio_params\":{\"format\":\"opus\","
                 "\"sample_rate\":16000,\"channels\":1,\"frame_duration\":60}}");
             break;
@@ -364,13 +364,13 @@ bool AiTask::ensureXiaozhiConnected() {
     // Official headers (websocket_protocol.cc): the Authorization header is
     // sent ONLY when a token exists — an empty "Bearer " makes the server
     // reject the handshake.
-    const String mac = WiFi.macAddress();
-    extraHeaders_ = "";
-    if (s.aiToken[0] != '\0') {
-        extraHeaders_ += String("Authorization: Bearer ") + s.aiToken + "\r\n";
-    }
-    extraHeaders_ += "Protocol-Version: 1\r\nDevice-Id: " + mac +
-                     "\r\nClient-Id: " + clientId_ + "\r\n";
+    String mac = WiFi.macAddress();
+  mac.toLowerCase();
+  extraHeaders_ = "Protocol-Version: 2\r\nDevice-Id: " + mac +
+                  "\r\nClient-Id: " + clientId_;
+  if (s.aiToken[0] != '\0' && strcmp(s.aiToken, "test-token") != 0) {
+    extraHeaders_ += String("\r\nAuthorization: Bearer ") + s.aiToken;
+  }
 
     wsConnected_ = false;
     helloDone_ = false;
@@ -468,11 +468,12 @@ void AiTask::pumpTtsPlayback() {
 
 void AiTask::startVoice() {
     if (recording_ || speaking_) return;
-     ws_.disconnect();
-  vTaskDelay(pdMS_TO_TICKS(50));
-  if (!provisionOta()) return;
-  if (!ensureXiaozhiConnected()) return;
-
+  if (!ensureXiaozhiConnected()) {
+    ws_.disconnect();
+    vTaskDelay(pdMS_TO_TICKS(50));
+    if (!provisionOta()) return;
+    if (!ensureXiaozhiConnected()) return;
+  }
 
     if (!hal_.audio.healthy()) {
         publishText(true, "Аудио недоступно — используйте текст");
@@ -546,11 +547,12 @@ void AiTask::startVoice() {
 // ---- Text backends ----------------------------------------------------------
 
 bool AiTask::queryXiaozhi(const char* text) {
+     if (!ensureXiaozhiConnected()) {
     ws_.disconnect();
-  vTaskDelay(pdMS_TO_TICKS(50));
-  if (!provisionOta()) return false;
-  if (!ensureXiaozhiConnected()) return false;
-
+    vTaskDelay(pdMS_TO_TICKS(50));
+    if (!provisionOta()) return false;
+    if (!ensureXiaozhiConnected()) return false;
+  }
 
     // The music player may have re-clocked I2S for a WAV file — pin 24 kHz.
     hal_.audio.setRate(cfg::kI2sSampleRate);
