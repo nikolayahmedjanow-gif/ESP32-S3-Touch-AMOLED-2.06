@@ -911,3 +911,14 @@ void SettingsScreen::refreshAbout() {
 }
 
 }  // namespace ui
+
+extern "C" {
+void lv_mem_init(void) {}
+void lv_mem_deinit(void) {}
+void lv_mem_monitor_core(lv_mem_monitor_t* mon_p) {
+    if (!mon_p) return;
+    lv_memzero(mon_p, sizeof(lv_mem_monitor_t));
+    mon_p->free_size = ESP.getFreePsram();
+    mon_p->total_size = ESP.getPsramSize();
+}
+}
