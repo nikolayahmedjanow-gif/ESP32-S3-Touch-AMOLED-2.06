@@ -153,7 +153,7 @@ void setup() {
                 cfg::kNetTaskCore, cfg::kMonitorQueueLength);
     g_ai_task.initClientId();  // NVS access must stay off the PSRAM stack
     startOrPark(g_ai_task, "ai", cfg::kAiTaskStack, cfg::kAiTaskPriority,
-                cfg::kAiTaskCore, cfg::kAiQueueLength);
+                1, cfg::kAiQueueLength);
     startOrPark(g_web_task, "web", cfg::kWebTaskStack, cfg::kWebTaskPriority,
                 cfg::kWebTaskCore, 1);
 
