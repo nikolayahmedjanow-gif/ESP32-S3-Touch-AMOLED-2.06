@@ -14,10 +14,20 @@
 // Heap: builtin TLSF pool in internal SRAM.  88 KB fits all 11 apps with the
 // lazy settings pages (heavy pages + keyboard are destroyed on close) while
 // still leaving the internal block the TLS handshake needs.
-#define LV_USE_STDLIB_MALLOC LV_STDLIB_BUILTIN
-#define LV_MEM_SIZE (88 * 1024)
+#ifdef __cplusplus
+extern "C" {
+#endif
+#include <stdlib.h>
+void* ps_malloc(size_t size);
+void* ps_realloc(void* ptr, size_t new_size);
+#ifdef __cplusplus
+}
+#endif
 
-#define LV_USE_OS LV_OS_NONE
+#define LV_USE_STDLIB_MALLOC LV_STDLIB_CUSTOM
+#define lv_malloc_core(size) ps_malloc(size)
+#define lv_realloc_core(ptr, new_size) ps_realloc(ptr, new_size)
+#define lv_free_core(ptr) free(ptr)
 
 // Tick comes from millis() via lv_tick_set_cb().
 #define LV_TICK_CUSTOM 0
