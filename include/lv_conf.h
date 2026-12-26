@@ -14,14 +14,17 @@
 // Heap: builtin TLSF pool in internal SRAM.  88 KB fits all 11 apps with the
 // lazy settings pages (heavy pages + keyboard are destroyed on close) while
 // still leaving the internal block the TLS handshake needs.
+#ifndef __ASSEMBLER__
 #ifdef __cplusplus
 extern "C" {
 #endif
-#include <stdlib.h>
+#include <stddef.h>
 void* ps_malloc(size_t size);
 void* ps_realloc(void* ptr, size_t new_size);
+void free(void* ptr);
 #ifdef __cplusplus
 }
+#endif
 #endif
 
 #define LV_USE_STDLIB_MALLOC LV_STDLIB_CUSTOM
