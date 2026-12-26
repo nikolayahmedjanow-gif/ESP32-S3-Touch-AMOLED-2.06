@@ -469,13 +469,14 @@ void AiTask::pumpTtsPlayback() {
 void AiTask::startVoice() {
     if (recording_ || speaking_) return;
     const auto& s = core::Settings::instance().d();
-    if (s.aiToken[0] == '\0') {
-        // Unprovisioned device: run the official OTA flow; it either stores
-        // the websocket config (then we continue connecting) or prints the
-        // activation code and stops here.
-        if (!provisionOta()) return;
-    }
+     if (s.aiToken[0] == '\0' || strcmp(s.aiToken, "test-token") == 0) {
+    if (!provisionOta()) return;
+  }
+  if (!ensureXiaozhiConnected()) {
+    if (!provisionOta()) return;
     if (!ensureXiaozhiConnected()) return;
+  }
+
     if (!hal_.audio.healthy()) {
         publishText(true, "Аудио недоступно — используйте текст");
         return;
@@ -549,10 +550,14 @@ void AiTask::startVoice() {
 
 bool AiTask::queryXiaozhi(const char* text) {
     const auto& s = core::Settings::instance().d();
-    if (s.aiToken[0] == '\0') {
-        if (!provisionOta()) return false;
-    }
+      if (s.aiToken[0] == '\0' || strcmp(s.aiToken, "test-token") == 0) {
+    if (!provisionOta()) return false;
+  }
+  if (!ensureXiaozhiConnected()) {
+    if (!provisionOta()) return false;
     if (!ensureXiaozhiConnected()) return false;
+  }
+
 
     // The music player may have re-clocked I2S for a WAV file — pin 24 kHz.
     hal_.audio.setRate(cfg::kI2sSampleRate);
