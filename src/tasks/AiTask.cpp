@@ -384,9 +384,10 @@ bool AiTask::ensureXiaozhiConnected() {
     ttsLens_.clear();
     publishKind(static_cast<uint8_t>(core::AiMsgKind::Status),
                 "Подключение…");
+    ws_.setExtraHeaders(extraHeaders_.c_str());
     if (tls) ws_.beginSSL(host.c_str(), port, path.c_str());
     else ws_.begin(host.c_str(), port, path.c_str());
-    ws_.setExtraHeaders(extraHeaders_.c_str());
+    
 
     const uint32_t t0 = millis();
     while (!wsConnected_ && !wsFailed_ && millis() - t0 < kWsConnectTimeoutMs) {
