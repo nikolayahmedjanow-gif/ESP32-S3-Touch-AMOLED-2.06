@@ -331,8 +331,8 @@ bool AiTask::provisionOta() {
 
 bool AiTask::ensureOpus() {
     if (enc_ && dec_) return true;
-    encBuf_ = static_cast<uint8_t*>(malloc(400));  // 60 ms voip << 400 B
-    decPcm_ = static_cast<int16_t*>(malloc(2 * 2880));
+    encBuf_ = static_cast<uint8_t*>(ps_malloc(400));  // 60 ms voip << 400 B
+    decPcm_ = static_cast<int16_t*>(ps_malloc(2 * 2880));
     int err = 0;
     enc_ = opus_encoder_create(cfg::kOpusSampleRate, 1, OPUS_APPLICATION_VOIP, &err);
     if (err) return false;
@@ -346,7 +346,7 @@ bool AiTask::ensureOpus() {
 }
 
 bool AiTask::ensureXiaozhiConnected() {
-    if (!ensureOpus()) {
+     {
         publishText(true, "Не хватило памяти для аудиокодека");
         return false;
     }
@@ -415,6 +415,7 @@ bool AiTask::ensureXiaozhiConnected() {
     if (!helloDone_) {
         publishText(true, "Сервер XiaoZhi не ответил (hello)");
         return false;
+        if (!ensureOpus())
     }
     publishKind(static_cast<uint8_t>(core::AiMsgKind::Status), "Подключено");
     return true;
