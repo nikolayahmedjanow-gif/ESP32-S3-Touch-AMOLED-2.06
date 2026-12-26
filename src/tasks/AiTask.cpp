@@ -346,11 +346,7 @@ bool AiTask::ensureOpus() {
 }
 
 bool AiTask::ensureXiaozhiConnected() {
-     {
-        publishText(true, "Не хватило памяти для аудиокодека");
-        return false;
-    }
-    if (WiFi.status() != WL_CONNECTED) {
+     if (WiFi.status() != WL_CONNECTED) {
         publishText(true, "Нет Wi-Fi. Подключитесь в Настройках.");
         return false;
     }
@@ -415,8 +411,12 @@ bool AiTask::ensureXiaozhiConnected() {
     if (!helloDone_) {
         publishText(true, "Сервер XiaoZhi не ответил (hello)");
         return false;
-        if (!ensureOpus())
     }
+      if (!ensureOpus()) {
+    publishText(true, "Не хватило памяти для аудиокодека");
+    return false;
+  }
+
     publishKind(static_cast<uint8_t>(core::AiMsgKind::Status), "Подключено");
     return true;
 }
