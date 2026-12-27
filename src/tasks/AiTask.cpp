@@ -337,7 +337,7 @@ bool AiTask::ensureOpus() {
     enc_ = opus_encoder_create(cfg::kOpusSampleRate, 1, OPUS_APPLICATION_VOIP, &err);
     if (err) return false;
     opus_encoder_ctl(enc_, OPUS_SET_BITRATE(24000));
-    opus_encoder_ctl(enc_, OPUS_SET_COMPLEXITY(1));
+    opus_encoder_ctl(enc_, OPUS_SET_COMPLEXITY(0));
     opus_encoder_ctl(enc_, OPUS_SET_SIGNAL(OPUS_SIGNAL_VOICE));
     dec_ = opus_decoder_create(decSampleRate_, 1, &err);
     if (err) return false;
