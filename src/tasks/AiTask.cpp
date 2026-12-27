@@ -687,14 +687,24 @@ void AiTask::publishText(bool isError, const char* fmt, ...) {
 }
 
 void AiTask::publishKind(uint8_t kind, const char* fmt, ...) {
-    char buf[core::kAiTextMax];
-    va_list args;
-    va_start(args, fmt);
-    vsnprintf(buf, sizeof(buf), fmt, args);
-    va_end(args);
-    core::EventBus::instance().publish(core::Event::makeAiText(
-        static_cast<core::AiMsgKind>(kind), buf));
+  char raw[core::kAiTextMax];
+  va_list args;
+  va_start(args, fmt);
+  vsnprintf(raw, sizeof(raw), fmt, args);
+  va_end(args);
+
+  String s(raw);
+  s.replace("\xE2\x80\x94", "-");
+  s.replace("\xE2\x80\x93", "-");
+  s.replace("\xC2\xAB", "\"");
+  s.replace("\xC2\xBB", "\"");
+  s.replace("\xC2\xA0", " ");
+  s.replace("\xE2\x80\xA6", "...");
+
+  core::EventBus::instance().publish(core::Event::makeAiText(
+      static_cast<core::AiMsgKind>(kind), s.c_str()));
 }
+
 
 void AiTask::initClientId() {
 
