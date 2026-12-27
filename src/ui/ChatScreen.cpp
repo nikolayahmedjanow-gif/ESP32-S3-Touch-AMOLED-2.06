@@ -12,7 +12,7 @@ namespace ui {
 
 namespace {
     constexpr const char* kTag = "Chat";
-    constexpr int32_t kBubbleMaxW = 330;
+    constexpr int32_t kBubbleMaxW = 350;
 
     // lv_buttonmatrix_ctrl_t is a plain enum: C++ needs an explicit cast for
     // the raw width units (1..7 in the low bits, flags above).
@@ -323,7 +323,7 @@ void ChatScreen::addBubble(const char* text, int style) {
     lv_obj_set_style_max_width(bubble, kBubbleMaxW, 0);
 
     lv_obj_t* lbl = lv_label_create(bubble);
-    lv_obj_set_style_text_font(lbl, &ui_font_ru_20, 0);
+    lv_obj_set_style_text_font(lbl, &ui_font_ru_28, 0);
     lv_obj_set_style_text_color(lbl, lv_color_white(), 0);
     lv_label_set_text(lbl, text);
     lv_label_set_long_mode(lbl, LV_LABEL_LONG_WRAP);
