@@ -331,8 +331,8 @@ bool AiTask::provisionOta() {
 
 bool AiTask::ensureOpus() {
     if (enc_ && dec_) return true;
-    encBuf_ = static_cast<uint8_t*>(ps_malloc(400));  // 60 ms voip << 400 B
-    decPcm_ = static_cast<int16_t*>(ps_malloc(2 * 2880));
+    encBuf_ = static_cast<uint8_t*>(malloc(400));  // 60 ms voip << 400 B
+    decPcm_ = static_cast<int16_t*>(malloc(2 * 2880));
     int err = 0;
     enc_ = opus_encoder_create(cfg::kOpusSampleRate, 1, OPUS_APPLICATION_VOIP, &err);
     if (err) return false;
@@ -512,7 +512,7 @@ void AiTask::startVoice() {
                 recording_ = false;
             }
         }
-        vTaskDelay(pdMS_TO_TICKS(2));
+        vTaskDelay(pdMS_TO_TICKS(5));
     }
 
     sendListenState("stop", nullptr, nullptr);
