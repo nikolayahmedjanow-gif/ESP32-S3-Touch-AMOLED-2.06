@@ -12,7 +12,7 @@ namespace ui {
 
 namespace {
     constexpr const char* kTag = "Chat";
-    constexpr int32_t kBubbleMaxW = 290;
+    constexpr int32_t kBubbleMaxW = 330;
 
     // lv_buttonmatrix_ctrl_t is a plain enum: C++ needs an explicit cast for
     // the raw width units (1..7 in the low bits, flags above).
@@ -323,7 +323,7 @@ void ChatScreen::addBubble(const char* text, int style) {
     lv_obj_set_style_max_width(bubble, kBubbleMaxW, 0);
 
     lv_obj_t* lbl = lv_label_create(bubble);
-    lv_obj_set_style_text_font(lbl, &ui_font_ru_16, 0);
+    lv_obj_set_style_text_font(lbl, &ui_font_ru_20, 0);
     lv_obj_set_style_text_color(lbl, lv_color_white(), 0);
     lv_label_set_text(lbl, text);
     lv_label_set_long_mode(lbl, LV_LABEL_LONG_WRAP);
@@ -419,7 +419,7 @@ void ChatScreen::create(AppHost* host) {
     lv_obj_center(face_glyph_);
 
     status_label_ = lv_label_create(face_container_);
-    lv_obj_set_style_text_font(status_label_, &ui_font_ru_16, 0);
+    lv_obj_set_style_text_font(status_label_, &ui_font_ru_20, 0);
     lv_obj_set_style_text_color(status_label_, lv_color_hex(0x90A4AE), 0);
     lv_label_set_text(status_label_, "Нажмите, чтобы говорить");
     lv_label_set_long_mode(status_label_, LV_LABEL_LONG_WRAP);
@@ -477,7 +477,7 @@ void ChatScreen::create(AppHost* host) {
     lv_obj_align(input_, LV_ALIGN_LEFT_MID, 62, 0);
     lv_textarea_set_one_line(input_, true);
     lv_textarea_set_placeholder_text(input_, "Сообщение…");
-    lv_obj_set_style_text_font(input_, &ui_font_ru_16, 0);
+    lv_obj_set_style_text_font(input_, &ui_font_ru_20, 0);
     lv_obj_set_style_bg_color(input_, lv_color_hex(0x1B242E), 0);
     lv_obj_set_style_border_color(input_, lv_color_hex(0x2E3B49), 0);
     lv_obj_set_style_radius(input_, 14, 0);
