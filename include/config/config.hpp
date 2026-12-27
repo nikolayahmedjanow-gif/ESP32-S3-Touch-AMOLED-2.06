@@ -82,7 +82,7 @@ inline constexpr uint32_t kUiTaskStack     = 32 * 1024;  // LVGL + 11 apps creat
 inline constexpr uint32_t kSensorTaskStack = 14 * 1024;
 inline constexpr uint32_t kPowerTaskStack  = 14 * 1024;  // Event is ~520B now (AI text payload)
 inline constexpr uint32_t kNetTaskStack    = 20 * 1024;  // WiFi.begin path needs ~18KB — do not reduce
-inline constexpr uint32_t kAiTaskStack     = 24 * 1024;  // WS-TLS handshake + JSON need headroom
+inline constexpr uint32_t kAiTaskStack     = 48 * 1024;  // WS-TLS handshake + JSON need headroom
 
 // Tasks are pinned: keep RF/protocol work away from the UI core.
 inline constexpr BaseType_t kUiTaskCore     = 1;
