@@ -208,8 +208,10 @@ bool AudioHal::es7210Init() {
     if (!es7210Write(E7_MIC34PWR, 0xFF)) return false;
     if (!es7210UpdateBits(E7_CLOCK, 0x0B, 0x00)) return false;
     if (!es7210Write(E7_MIC12PWR, 0x00)) return false;
-    if (!es7210UpdateBits(E7_GAIN1, 0x10, 0x10)) return false;
-    if (!es7210UpdateBits(E7_GAIN1, 0x0F, core::Settings::instance().d().micGain)) return false;
+    const uint8_t g = core::Settings::instance().d().micGain;
+    if (!es7210UpdateBits(E7_GAIN1, 0x1F, 0x10 | (g & 0x0F))) return false;
+    if (!es7210UpdateBits(E7_GAIN2, 0x1F, 0x10 | (g & 0x0F))) return false;
+
 
     // es7210_start: clocks on, power up, mic biases
     if (!es7210Write(E7_CLOCK, 0x3F)) return false;
@@ -284,7 +286,11 @@ size_t AudioHal::readMic(int16_t* dst, size_t maxSamples) {
     const size_t bytes = i2s.readBytes(reinterpret_cast<char*>(stereo),
                                        chunk * 2 * sizeof(int16_t));
     const size_t got = bytes / (2 * sizeof(int16_t));
-    for (size_t i = 0; i < got; ++i) dst[i] = stereo[2 * i];
+      for (size_t i = 0; i < got; ++i) {
+    int16_t l = stereo[2 * i];
+    int16_t r = stereo[2 * i + 1];
+    dst[i] = (abs(r) > abs(l)) ? r : l;
+  }
     return got;
 }
 
