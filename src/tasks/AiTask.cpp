@@ -18,6 +18,32 @@
 #include <stdarg.h>
 #include <stdio.h>
 
+#include <esp_heap_caps.h>
+
+namespace {
+struct OpusJob {
+  OpusEncoder* enc;
+  const int16_t* pcm;
+  int samples;
+  uint8_t* out;
+  int outMax;
+  int res;
+  TaskHandle_t caller;
+};
+void opusWorker(void* arg) {
+  auto* j = static_cast<OpusJob*>(arg);
+  j->res = opus_encode(j->enc, j->pcm, j->samples, j->out, j->outMax);
+  xTaskNotifyGive(j->caller);
+  vTaskDelete(nullptr);
+}
+int encodeOpusSafe(OpusEncoder* enc, const int16_t* pcm, int samples, uint8_t* out, int outMax) {
+  OpusJob job{enc, pcm, samples, out, outMax, -1, xTaskGetCurrentTaskHandle()};
+  xTaskCreatePinnedToCoreWithCaps(opusWorker, "opus", 49152, &job, 5, nullptr, 1, MALLOC_CAP_SPIRAM);
+  ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+  return job.res;
+}
+}
+
 namespace tasks {
 
 namespace {
@@ -497,7 +523,7 @@ void AiTask::startVoice() {
         const size_t got = hal_.audio.readMic(pcm24, cfg::kPttFrameSamples);
         if (got == cfg::kPttFrameSamples) {
             const size_t n16 = resample24to16(pcm24, got, pcm16);
-            const int encLen = opus_encode(enc_, pcm16,
+            const int encLen = encodeOpusSafe(enc_, pcm16,
                                            cfg::kOpusFrameSamples,
                                            encBuf_, 400);
             if (encLen > 0 && n16 == cfg::kOpusFrameSamples) {
