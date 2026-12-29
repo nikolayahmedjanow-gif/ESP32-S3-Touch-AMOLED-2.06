@@ -519,10 +519,15 @@ void AiTask::startVoice() {
     static int16_t pcm24[cfg::kPttFrameSamples];
     static int16_t pcm16[cfg::kOpusFrameSamples];
     const uint32_t t0 = millis();
+    int16_t maxPeak = 0;
     while (recording_ && !wsFailed_ && millis() - t0 < kVoiceMaxMs) {
         const size_t got = hal_.audio.readMic(pcm24, cfg::kPttFrameSamples);
         if (got == cfg::kPttFrameSamples) {
             const size_t n16 = resample24to16(pcm24, got, pcm16);
+          for (size_t i = 0; i < n16; ++i) {
+        int16_t v = pcm16[i] < 0 ? -pcm16[i] : pcm16[i];
+        if (v > maxPeak) maxPeak = v;
+      }
             const int encLen = encodeOpusSafe(enc_, pcm16,
                                            cfg::kOpusFrameSamples,
                                            encBuf_, 400);
@@ -543,12 +548,12 @@ void AiTask::startVoice() {
 
     sendListenState("stop", nullptr, nullptr);
     recording_ = false;
-    LOGI(kTag, "voice capture stop");
+    LOGI(kTag, "voice capture stop (peak=%d)", maxPeak);
 
     // Wait for the answer: tts start → binary frames → tts stop.
     const uint32_t t1 = millis();
     bool gotAnswer = false;
-    while (!wsFailed_ && millis() - t1 < kTtsIdleTimeoutMs + kReplyTimeoutMs) {
+    while (wsConnected_ && !wsFailed_ && millis() - t1 < 15000) {
         ws_.loop();
         if (speaking_ || !ttsLens_.empty()) {
             gotAnswer = true;
