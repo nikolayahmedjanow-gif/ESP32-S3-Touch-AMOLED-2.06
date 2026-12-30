@@ -191,7 +191,7 @@ bool AudioHal::es7210Init() {
 
     // {mclk 6.144 MHz, fs 24 kHz}: doubler on → 12.288 MHz ADC clock,
     // osr 0x20, LRCK divider 256 (0x100)
-    if (!es7210Write(E7_MAINCLK, 0xС1)) return false;
+    if (!es7210Write(E7_MAINCLK, 0xC1)) return false;
     if (!es7210Write(E7_OSR, 0x20)) return false;
     if (!es7210Write(E7_LRCKH, 0x01)) return false;
     if (!es7210Write(E7_LRCKL, 0x00)) return false;
