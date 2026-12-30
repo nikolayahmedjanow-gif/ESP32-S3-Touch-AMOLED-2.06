@@ -198,7 +198,7 @@ bool AudioHal::es7210Init() {
 
     // SDP: 16-bit I2S, no TDM
     if (!es7210Write(E7_SDP1, 0x60)) return false;
-    if (!es7210Write(E7_SDP2, 0x00)) return false;
+    if (!es7210Write(E7_SDP2, 0x03)) return false;
 
     // MIC1 only: power gates on, gain register set
     for (uint8_t r = E7_GAIN1; r <= E7_GAIN4; ++r) {
@@ -208,10 +208,11 @@ bool AudioHal::es7210Init() {
     if (!es7210Write(E7_MIC34PWR, 0xFF)) return false;
     if (!es7210UpdateBits(E7_CLOCK, 0x0B, 0x00)) return false;
     if (!es7210Write(E7_MIC12PWR, 0x00)) return false;
+    if (!es7210Write(E7_MIC34PWR, 0x00)) return false;
     const uint8_t g = core::Settings::instance().d().micGain;
-    if (!es7210UpdateBits(E7_GAIN1, 0x1F, 0x10 | (g & 0x0F))) return false;
-    if (!es7210UpdateBits(E7_GAIN2, 0x1F, 0x10 | (g & 0x0F))) return false;
-
+    for (uint8_t r = E7_GAIN1; r <= E7_GAIN4; ++r) {
+    if (!es7210UpdateBits(r, 0x1F, 0x10 | (g & 0x0F))) return false;
+    }
 
     // es7210_start: clocks on, power up, mic biases
     if (!es7210Write(E7_CLOCK, 0x3F)) return false;
