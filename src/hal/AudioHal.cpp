@@ -74,11 +74,7 @@ bool AudioHal::i2sBegin(uint32_t rate) {
   };
   stdCfg.slot_cfg.slot_mask = I2S_STD_SLOT_BOTH;
 
-  if (i2s_channel_init_std_mode(txChan, &stdCfg) != ESP_OK ||
-      i2s_channel_init_std_mode(rxChan, &stdCfg) != ESP_OK) {
-    return false;
-  }
-   if (i2s_channel_init_std_mode(txChan, &stdCfg) != ESP_OK) {
+  if (i2s_channel_init_std_mode(txChan, &stdCfg) != ESP_OK) {
     return false;
   }
   i2s_tdm_config_t tdmCfg = {
@@ -87,23 +83,13 @@ bool AudioHal::i2sBegin(uint32_t rate) {
           I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO,
           static_cast<i2s_tdm_slot_mask_t>(
               I2S_TDM_SLOT0 | I2S_TDM_SLOT1 | I2S_TDM_SLOT2 | I2S_TDM_SLOT3)),
-      .gpio_cfg = {
-          .mclk = static_cast<gpio_num_t>(cfg::kI2sMclk),
-          .bclk = static_cast<gpio_num_t>(cfg::kI2sBclk),
-          .ws = static_cast<gpio_num_t>(cfg::kI2sWs),
-          .dout = static_cast<gpio_num_t>(cfg::kI2sDout),
-          .din = static_cast<gpio_num_t>(cfg::kI2sDin),
-          .invert_flags = {
-              .mclk_inv = false,
-              .bclk_inv = false,
-              .ws_inv = false,
-          },
-      },
+      .gpio_cfg = stdCfg.gpio_cfg,
   };
   if (i2s_channel_init_tdm_mode(rxChan, &tdmCfg) != ESP_OK) {
     return false;
   }
-
+  if (i2s_channel_enable(txChan) != ESP_OK ||
+      i2s_channel_enable(rxChan) != ESP_OK) {
     return false;
   }
   rate_ = rate;
