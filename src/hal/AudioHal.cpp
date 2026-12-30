@@ -14,14 +14,15 @@
 #include "core/Settings.hpp"
 #include "core/Logger.hpp"
 #include <Arduino.h>
-#include <ESP_I2S.h>
+#include <driver/i2s_std.h>
 
 namespace hal {
 
 namespace {
-    constexpr const char* kTag = "Audio";
+constexpr const char* kTag = "Audio";
 
-    I2SClass i2s;
+i2s_chan_handle_t txChan = nullptr;
+i2s_chan_handle_t rxChan = nullptr;
 
     // ---- ES8311 registers -----------------------------------------------------
     constexpr uint8_t E8_RESET = 0x00, E8_CLK01 = 0x01, E8_CLK02 = 0x02,
@@ -47,32 +48,64 @@ namespace {
 }
 
 bool AudioHal::i2sBegin(uint32_t rate) {
-    i2s.setPins(cfg::kI2sBclk, cfg::kI2sWs, cfg::kI2sDout, cfg::kI2sDin,
-                cfg::kI2sMclk);
-    if (!i2s.begin(I2S_MODE_STD, rate, I2S_DATA_BIT_WIDTH_16BIT,
-                   I2S_SLOT_MODE_STEREO, I2S_STD_SLOT_BOTH)) {
-        return false;
-    }
-    rate_ = rate;
-    return true;
+  i2s_chan_config_t chanCfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
+  chanCfg.auto_clear = true;
+  if (i2s_new_channel(&chanCfg, &txChan, &rxChan) != ESP_OK) {
+    return false;
+  }
+
+  i2s_std_config_t stdCfg = {
+      .clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(rate),
+      .slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(
+          I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO),
+      .gpio_cfg = {
+          .mclk = static_cast<gpio_num_t>(cfg::kI2sMclk),
+          .bclk = static_cast<gpio_num_t>(cfg::kI2sBclk),
+          .ws = static_cast<gpio_num_t>(cfg::kI2sWs),
+          .dout = static_cast<gpio_num_t>(cfg::kI2sDout),
+          .din = static_cast<gpio_num_t>(cfg::kI2sDin),
+          .invert_flags = {
+              .mclk_inv = false,
+              .bclk_inv = false,
+              .ws_inv = false,
+          },
+      },
+  };
+  stdCfg.slot_cfg.slot_mask = I2S_STD_SLOT_BOTH;
+
+  if (i2s_channel_init_std_mode(txChan, &stdCfg) != ESP_OK ||
+      i2s_channel_init_std_mode(rxChan, &stdCfg) != ESP_OK) {
+    return false;
+  }
+  if (i2s_channel_enable(txChan) != ESP_OK ||
+      i2s_channel_enable(rxChan) != ESP_OK) {
+    return false;
+  }
+  rate_ = rate;
+  return true;
 }
 
 void AudioHal::setRate(uint32_t sampleRateHz) {
-    if (!healthy_ || sampleRateHz == 0 || sampleRateHz == rate_) return;
-    {
-        // Serialize against capture/playback users before tearing the bus down.
-        if (mtx_) xSemaphoreTake(mtx_, portMAX_DELAY);
-        i2s.end();
-        const bool ok = i2sBegin(sampleRateHz);
-        if (mtx_) xSemaphoreGive(mtx_);
-        if (ok) {
-            LOGI(kTag, "I2S rate -> %u Hz", static_cast<unsigned>(sampleRateHz));
-        } else {
-            LOGE(kTag, "I2S re-begin at %u Hz failed", sampleRateHz);
-            // Try to recover the previous configuration.
-            i2sBegin(rate_);
-        }
-    }
+  if (!healthy_ || sampleRateHz == 0 || sampleRateHz == rate_) return;
+  if (mtx_) xSemaphoreTake(mtx_, portMAX_DELAY);
+  if (txChan) {
+    i2s_channel_disable(txChan);
+    i2s_del_channel(txChan);
+    txChan = nullptr;
+  }
+  if (rxChan) {
+    i2s_channel_disable(rxChan);
+    i2s_del_channel(rxChan);
+    rxChan = nullptr;
+  }
+  const bool ok = i2sBegin(sampleRateHz);
+  if (mtx_) xSemaphoreGive(mtx_);
+  if (ok) {
+    LOGI(kTag, "I2S rate -> %u Hz", static_cast<unsigned>(sampleRateHz));
+  } else {
+    LOGE(kTag, "I2S re-begin at %u Hz failed", sampleRateHz);
+    i2sBegin(rate_);
+  }
 }
 
 bool AudioHal::es8311Write(uint8_t reg, uint8_t val) {
@@ -284,8 +317,13 @@ size_t AudioHal::readMic(int16_t* dst, size_t maxSamples) {
     // reference on boards that wire the speaker loopback).
     static int16_t stereo[2 * kMaxChunk];
     const size_t chunk = maxSamples > kMaxChunk ? kMaxChunk : maxSamples;
-    const size_t bytes = i2s.readBytes(reinterpret_cast<char*>(stereo),
-                                       chunk * 2 * sizeof(int16_t));
+     size_t bytes = 0;
+  if (!rxChan || i2s_channel_read(rxChan, stereo,
+                                  chunk * 2 * sizeof(int16_t),
+                                  &bytes, pdMS_TO_TICKS(100)) != ESP_OK) {
+    return 0;
+  }
+
     const size_t got = bytes / (2 * sizeof(int16_t));
       for (size_t i = 0; i < got; ++i) {
     int16_t l = stereo[2 * i];
@@ -297,9 +335,10 @@ size_t AudioHal::readMic(int16_t* dst, size_t maxSamples) {
 
 void AudioHal::drainMic() {
     static int16_t sink[2 * kMaxChunk];
-    for (int i = 0; i < 4; ++i) {  // ~240 ms of DMA ring
-        i2s.readBytes(reinterpret_cast<char*>(sink), sizeof(sink));
-    }
+      size_t bytes = 0;
+  for (int i = 0; i < 4; ++i) { // ~240 ms of DMA ring
+    if (rxChan) i2s_channel_read(rxChan, sink, sizeof(sink), &bytes, pdMS_TO_TICKS(50));
+  }
 }
 
 size_t AudioHal::playPcm(const int16_t* src, size_t n) {
@@ -313,8 +352,14 @@ size_t AudioHal::playPcm(const int16_t* src, size_t n) {
             stereo[2 * i] = src[written + i];
             stereo[2 * i + 1] = src[written + i];
         }
-        if (i2s.write(reinterpret_cast<uint8_t*>(stereo),
-                      chunk * 2 * sizeof(int16_t)) == 0) break;
+            size_t writtenBytes = 0;
+    if (!txChan || i2s_channel_write(txChan, stereo,
+                                     chunk * 2 * sizeof(int16_t),
+                                     &writtenBytes, pdMS_TO_TICKS(200)) != ESP_OK ||
+        writtenBytes == 0) {
+      break;
+    }
+
         written += chunk;
     }
     // PA stays on: sessions release it explicitly via paEnable(false).
