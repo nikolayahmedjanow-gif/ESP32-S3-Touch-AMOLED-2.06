@@ -218,7 +218,7 @@ bool AudioHal::es7210Init() {
     if (!es7210Write(E7_HPF1_34, 0x2A)) return false;
 
     // Slave mode
-    if (!es7210Write(E7_MODECFG, 0x10)) return false;
+    if (!es7210Write(E7_MODECFG, 0x00)) return false;
 
     if (!es7210Write(E7_ANALOG, 0x43)) return false;  // vdda 3.3V, VMID 5k
     if (!es7210Write(E7_BIAS12, 0x70)) return false;  // mic bias 2.87 V
@@ -261,6 +261,8 @@ bool AudioHal::es7210Init() {
     // Unmute ADCs
     if (!es7210UpdateBits(E7_ADC34MUTE, 0x03, 0x00)) return false;
     if (!es7210UpdateBits(E7_ADC12MUTE, 0x03, 0x00)) return false;
+    if (!es7210Write(E7_RESET, 0x71)) return false;
+    if (!es7210Write(E7_RESET, 0x41)) return false;
     return true;
 }
 
