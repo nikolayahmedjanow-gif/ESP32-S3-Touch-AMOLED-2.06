@@ -83,7 +83,18 @@ bool AudioHal::i2sBegin(uint32_t rate) {
           I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO,
           static_cast<i2s_tdm_slot_mask_t>(
               I2S_TDM_SLOT0 | I2S_TDM_SLOT1 | I2S_TDM_SLOT2 | I2S_TDM_SLOT3)),
-      .gpio_cfg = stdCfg.gpio_cfg,
+            .gpio_cfg = {
+          .mclk = static_cast<gpio_num_t>(cfg::kI2sMclk),
+          .bclk = static_cast<gpio_num_t>(cfg::kI2sBclk),
+          .ws = static_cast<gpio_num_t>(cfg::kI2sWs),
+          .dout = static_cast<gpio_num_t>(cfg::kI2sDout),
+          .din = static_cast<gpio_num_t>(cfg::kI2sDin),
+          .invert_flags = {
+              .mclk_inv = false,
+              .bclk_inv = false,
+              .ws_inv = false,
+          },
+      },
   };
   if (i2s_channel_init_tdm_mode(rxChan, &tdmCfg) != ESP_OK) {
     return false;
