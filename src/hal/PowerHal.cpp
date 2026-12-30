@@ -40,6 +40,7 @@ core::Status PowerHal::init() {
         pmu_.enableSystemVoltageMeasure();
     }
     ready_ = true;
+    enableMicPower();
     LOGI(kTag, "AXP2101 ready");
     return core::Status::ok(core::Unit{});
 }
