@@ -191,7 +191,7 @@ bool AudioHal::es7210Init() {
 
     // {mclk 6.144 MHz, fs 24 kHz}: doubler on → 12.288 MHz ADC clock,
     // osr 0x20, LRCK divider 256 (0x100)
-    if (!es7210Write(E7_MAINCLK, 0xC1)) return false;
+    if (!es7210Write(E7_MAINCLK, 0x00)) return false;
     if (!es7210Write(E7_OSR, 0x20)) return false;
     if (!es7210Write(E7_LRCKH, 0x01)) return false;
     if (!es7210Write(E7_LRCKL, 0x00)) return false;
@@ -217,10 +217,10 @@ bool AudioHal::es7210Init() {
     if (!es7210Write(E7_CLOCK, 0x3F)) return false;
     if (!es7210Write(E7_PWRDOWN, 0x00)) return false;
     if (!es7210Write(E7_ANALOG, 0x43)) return false;
-    if (!es7210Write(E7_MIC1PWR, 0x08)) return false;
-    if (!es7210Write(E7_MIC2PWR, 0x08)) return false;
-    if (!es7210Write(E7_MIC3PWR, 0x08)) return false;
-    if (!es7210Write(E7_MIC4PWR, 0x08)) return false;
+    if (!es7210Write(E7_MIC1PWR, 0x00)) return false;
+    if (!es7210Write(E7_MIC2PWR, 0x00)) return false;
+    if (!es7210Write(E7_MIC3PWR, 0x00)) return false;
+    if (!es7210Write(E7_MIC4PWR, 0x00)) return false;
 
     // Unmute ADCs
     if (!es7210UpdateBits(E7_ADC34MUTE, 0x03, 0x00)) return false;
