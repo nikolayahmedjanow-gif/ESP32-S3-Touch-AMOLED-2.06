@@ -539,7 +539,8 @@ void AiTask::startVoice() {
         core::Event e;
         while (waitFor(e, 0)) {
             if (e.type == core::EventType::AiText &&
-                e.ai.kind == static_cast<uint8_t>(core::AiMsgKind::VoiceStop)) {
+                e.ai.kind == static_cast<uint8_t>(core::AiMsgKind::VoiceStop) &&
+    (millis() - t0 > 1200)) {
                 recording_ = false;
             }
         }
