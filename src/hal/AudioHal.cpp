@@ -15,6 +15,7 @@
 #include "core/Logger.hpp"
 #include <Arduino.h>
 #include <driver/i2s_std.h>
+#include <driver/i2s_tdm.h>
 
 namespace hal {
 
@@ -77,8 +78,32 @@ bool AudioHal::i2sBegin(uint32_t rate) {
       i2s_channel_init_std_mode(rxChan, &stdCfg) != ESP_OK) {
     return false;
   }
-  if (i2s_channel_enable(txChan) != ESP_OK ||
-      i2s_channel_enable(rxChan) != ESP_OK) {
+   if (i2s_channel_init_std_mode(txChan, &stdCfg) != ESP_OK) {
+    return false;
+  }
+  i2s_tdm_config_t tdmCfg = {
+      .clk_cfg = I2S_TDM_CLK_DEFAULT_CONFIG(rate),
+      .slot_cfg = I2S_TDM_PHILIPS_SLOT_DEFAULT_CONFIG(
+          I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO,
+          static_cast<i2s_tdm_slot_mask_t>(
+              I2S_TDM_SLOT0 | I2S_TDM_SLOT1 | I2S_TDM_SLOT2 | I2S_TDM_SLOT3)),
+      .gpio_cfg = {
+          .mclk = static_cast<gpio_num_t>(cfg::kI2sMclk),
+          .bclk = static_cast<gpio_num_t>(cfg::kI2sBclk),
+          .ws = static_cast<gpio_num_t>(cfg::kI2sWs),
+          .dout = static_cast<gpio_num_t>(cfg::kI2sDout),
+          .din = static_cast<gpio_num_t>(cfg::kI2sDin),
+          .invert_flags = {
+              .mclk_inv = false,
+              .bclk_inv = false,
+              .ws_inv = false,
+          },
+      },
+  };
+  if (i2s_channel_init_tdm_mode(rxChan, &tdmCfg) != ESP_OK) {
+    return false;
+  }
+
     return false;
   }
   rate_ = rate;
@@ -231,7 +256,7 @@ bool AudioHal::es7210Init() {
 
     // SDP: 16-bit I2S, no TDM
     if (!es7210Write(E7_SDP1, 0x60)) return false;
-    if (!es7210Write(E7_SDP2, 0x03)) return false;
+    if (!es7210Write(E7_SDP2, 0x02)) return false;
 
     // MIC1 only: power gates on, gain register set
     for (uint8_t r = E7_GAIN1; r <= E7_GAIN4; ++r) {
@@ -315,22 +340,25 @@ size_t AudioHal::readMic(int16_t* dst, size_t maxSamples) {
     if (!healthy_ || maxSamples == 0) return 0;
     // MIC1 rides the left slot; keep it clean (right may carry the AEC
     // reference on boards that wire the speaker loopback).
-    static int16_t stereo[2 * kMaxChunk];
-    const size_t chunk = maxSamples > kMaxChunk ? kMaxChunk : maxSamples;
-     size_t bytes = 0;
-  if (!rxChan || i2s_channel_read(rxChan, stereo,
-                                  chunk * 2 * sizeof(int16_t),
+     static int16_t tdm[4 * kMaxChunk];
+  const size_t chunk = maxSamples > kMaxChunk ? kMaxChunk : maxSamples;
+  size_t bytes = 0;
+  if (!rxChan || i2s_channel_read(rxChan, tdm,
+                                  chunk * 4 * sizeof(int16_t),
                                   &bytes, pdMS_TO_TICKS(100)) != ESP_OK) {
     return 0;
   }
 
-    const size_t got = bytes / (2 * sizeof(int16_t));
-      for (size_t i = 0; i < got; ++i) {
-    int16_t l = stereo[2 * i];
-    int16_t r = stereo[2 * i + 1];
-    dst[i] = (abs(r) > abs(l)) ? r : l;
+  const size_t got = bytes / (4 * sizeof(int16_t));
+  for (size_t i = 0; i < got; ++i) {
+    int16_t best = 0;
+    for (int ch = 0; ch < 4; ++ch) {
+      int16_t s = tdm[4 * i + ch];
+      if (abs(s) > abs(best)) best = s;
+    }
+    dst[i] = best;
   }
-    return got;
+  return got;
 }
 
 void AudioHal::drainMic() {
